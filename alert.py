@@ -4,7 +4,7 @@ import pandas as pd, requests, yfinance as yf
 
 ST_PERIOD, ST_MULT = 10, 3.0   # Supertrend settings
 ADX_LEN, ADX_MIN = 14, 20      # ADX length and threshold
-FORCE_TEST = False             # set True once to test Telegram, then set back to False
+FORCE_TEST = True             # set True once to test Telegram, then set back to False
 
 
 def rma(s, n):
