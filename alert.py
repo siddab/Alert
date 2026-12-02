@@ -68,6 +68,7 @@ now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
 closed = df[df.index + pd.Timedelta(minutes=5) <= now]   # fully closed candles only
 last = closed.iloc[-1]
 end = closed.index[-1] + pd.Timedelta(minutes=5)
+print(f"Now {now:%H:%M} | Candle ending {end:%H:%M} | Open {last['Open']:.2f} Close {last['Close']:.2f} | Supertrend {'GREEN' if last['dir']==1 else 'RED'} | ADX {last['adx']:.1f}")
 
 # only alert for a candle that closed within the last 5 minutes
 if (now - end) < pd.Timedelta(minutes=5) and last["adx"] > ADX_MIN:
