@@ -1,12 +1,12 @@
 name: nifty-alert
 on:
   schedule:
-    - cron: "*/5 3-10 * * 1-5"   # UTC = 8:30–16:30 IST, Mon–Fri
+    - cron: "50 3 * * 1-5"   # 9:20 AM IST, Mon-Fri
   workflow_dispatch:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
