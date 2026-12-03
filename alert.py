@@ -1,10 +1,13 @@
-import os, datetime as dt
+import os, time, datetime as dt
 import numpy as np
 import pandas as pd, requests, yfinance as yf
 
 ST_PERIOD, ST_MULT = 10, 3.0   # Supertrend settings
 ADX_LEN, ADX_MIN = 14, 20      # ADX length and threshold
-FORCE_TEST = False             # set True once to test Telegram, then set back to False            # set True once to test Telegram, then set back to False
+FORCE_TEST = False             # set True once to test Telegram, then set back to False
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+last_seen = None               # last candle already checked
 
 
 def rma(s, n):
@@ -54,29 +57,49 @@ def send(text):
     )
 
 
+def check():
+    global last_seen
+    df = yf.download("^NSEI", period="5d", interval="5m", progress=False, auto_adjust=False)
+    if df.empty:
+        print("No data returned")
+        return
+    df.columns = df.columns.get_level_values(0)
+    df.index = df.index.tz_convert("Asia/Kolkata")
+    df["dir"] = supertrend(df)
+    df["adx"] = adx(df)
+
+    now = dt.datetime.now(IST)
+    closed = df[df.index + pd.Timedelta(minutes=5) <= now]   # fully closed candles only
+    last = closed.iloc[-1]
+    end = closed.index[-1] + pd.Timedelta(minutes=5)
+    print(f"Now {now:%H:%M} | Candle ending {end:%H:%M} | Open {last['Open']:.2f} Close {last['Close']:.2f} | Supertrend {'GREEN' if last['dir']==1 else 'RED'} | ADX {last['adx']:.1f}")
+
+    if end == last_seen:        # this candle was already checked
+        return
+    last_seen = end
+
+    if (now - end) < pd.Timedelta(minutes=10) and last["adx"] > ADX_MIN:
+        msg = None
+        if last["dir"] == 1 and last["Close"] < last["Open"]:
+            msg = "NIFTY 5m: RED candle in GREEN Supertrend"
+        elif last["dir"] == -1 and last["Close"] > last["Open"]:
+            msg = "NIFTY 5m: GREEN candle in RED Supertrend"
+        if msg:
+            send(f"{msg}\nADX {last['adx']:.1f}\nCandle ending {end:%H:%M}  Close {last['Close']:.2f}")
+
+
 if FORCE_TEST:
     send("Test alert from GitHub Actions")
     raise SystemExit
 
-df = yf.download("^NSEI", period="5d", interval="5m", progress=False, auto_adjust=False)
-df.columns = df.columns.get_level_values(0)
-df.index = df.index.tz_convert("Asia/Kolkata")
-df["dir"] = supertrend(df)
-df["adx"] = adx(df)
+send("NIFTY monitor started")
 
-now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
-closed = df[df.index + pd.Timedelta(minutes=5) <= now]   # fully closed candles only
-last = closed.iloc[-1]
-end = closed.index[-1] + pd.Timedelta(minutes=5)
-print(f"Now {now:%H:%M} | Candle ending {end:%H:%M} | Open {last['Open']:.2f} Close {last['Close']:.2f} | Supertrend {'GREEN' if last['dir']==1 else 'RED'} | ADX {last['adx']:.1f}")
-send(f"DEBUG: Now {now:%H:%M} | Candle ending {end:%H:%M} | Open {last['Open']:.2f} Close {last['Close']:.2f} | Supertrend {'GREEN' if last['dir']==1 else 'RED'} | ADX {last['adx']:.1f}")
-
-# only alert for a candle that closed within the last 5 minutes
-if (now - end) < pd.Timedelta(minutes=5) and last["adx"] > ADX_MIN:
-    msg = None
-    if last["dir"] == 1 and last["Close"] < last["Open"]:
-        msg = "NIFTY 5m: RED candle in GREEN Supertrend"
-    elif last["dir"] == -1 and last["Close"] > last["Open"]:
-        msg = "NIFTY 5m: GREEN candle in RED Supertrend"
-    if msg:
-        send(f"{msg}\nADX {last['adx']:.1f}\nCandle ending {end:%H:%M}  Close {last['Close']:.2f}")
+while True:
+    now = dt.datetime.now(IST)
+    if now.hour * 60 + now.minute >= 15 * 60 + 30:   # stop at 15:30 IST
+        break
+    try:
+        check()
+    except Exception as e:
+        print("Error:", e)
+    time.sleep(300 - (time.time() % 300) + 20)   # wake 20 sec after each 5-min mark
